@@ -1,4 +1,4 @@
-name: Inspect ff.zip safely
+name: Inspect Android build files
 
 on:
   push:
@@ -14,31 +14,37 @@ jobs:
   inspect:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Inspect archive without executing it
+      - uses: actions/checkout@v4
+      - name: Read build configuration without executing project scripts
         shell: bash
         run: |
           python3 - <<'PY'
           import zipfile
-          from pathlib import PurePosixPath
-
-          archive = "ff.zip"
-          with zipfile.ZipFile(archive) as z:
-              infos = z.infolist()
-              print(f"ZIP entries: {len(infos)}")
-              print(f"Expanded size: {sum(i.file_size for i in infos)} bytes")
-              print("=== FILE LIST ===")
-              for i in infos[:500]:
-                  print(i.filename)
-              scripts = [i for i in infos if PurePosixPath(i.filename).name.lower() in {
-                  "compile.sh", "build.sh", "install.sh"
-              }]
-              for info in scripts:
-                  print(f"=== SCRIPT: {info.filename} ===")
-                  if info.file_size > 200_000:
-                      print("Skipped: script is unusually large")
-                      continue
-                  data = z.read(info)
-                  print(data.decode("utf-8", errors="replace"))
+          z = zipfile.ZipFile("ff.zip")
+          for name in [
+              "bycmd/compile.sh",
+              "bycmd/jni/Android.mk",
+              "bycmd/jni/Application.mk",
+              "bycmd/jni/AndroidInternal.mk",
+              "bycmd/jni/Application_internal.mk",
+              "bycmd/bs5.bat",
+              "bycmd/loader/bs5_run.sh",
+          ]:
+              print(f"\\n===== {name} =====")
+              try:
+                  print(z.read(name).decode("utf-8", errors="replace")[:30000])
+              except KeyError:
+                  print("MISSING")
+          for name in [
+              "bycmd/libs/arm64-v8a/bycmd",
+              "bycmd/libs/x86_64/bycmd",
+              "bycmd/build/libs/arm64-v8a/eeeww",
+              "bycmd/libs-internal/x86_64/libbycmd.so",
+          ]:
+              print(f"\\n===== BINARY {name} =====")
+              try:
+                  data = z.read(name)
+                  print(f"size={len(data)} bytes; ELF magic={data[:4] == bytes.fromhex('7f454c46')}; first32={data[:32].hex()}")
+              except KeyError:
+                  print("MISSING")
           PY
