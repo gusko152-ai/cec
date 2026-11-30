@@ -1,0 +1,44 @@
+name: Inspect ff.zip safely
+
+on:
+  push:
+    paths:
+      - "ff.zip"
+      - ".github/workflows/inspect-ff.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Inspect archive without executing it
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import PurePosixPath
+
+          archive = "ff.zip"
+          with zipfile.ZipFile(archive) as z:
+              infos = z.infolist()
+              print(f"ZIP entries: {len(infos)}")
+              print(f"Expanded size: {sum(i.file_size for i in infos)} bytes")
+              print("=== FILE LIST ===")
+              for i in infos[:500]:
+                  print(i.filename)
+              scripts = [i for i in infos if PurePosixPath(i.filename).name.lower() in {
+                  "compile.sh", "build.sh", "install.sh"
+              }]
+              for info in scripts:
+                  print(f"=== SCRIPT: {info.filename} ===")
+                  if info.file_size > 200_000:
+                      print("Skipped: script is unusually large")
+                      continue
+                  data = z.read(info)
+                  print(data.decode("utf-8", errors="replace"))
+          PY
